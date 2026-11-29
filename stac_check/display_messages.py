@@ -341,6 +341,12 @@ def _display_fast_validation_summary(
             )
             click.secho()
 
+    # Recap at the very end so the verdict stays visible after long reports
+    click.secho("─" * 40)
+    recap = f"✅ Passed: {passed}/{len(results)}"
+    if failed:
+        recap += f"   ❌ Failed: {len(failed)}/{len(results)}"
+    click.secho(recap, fg="green" if not failed else "red", bold=True)
     click.secho()
 
 
@@ -523,6 +529,13 @@ def _display_validation_summary(
                 click.secho(
                     f"  Average per Object: {total_time / len(all_paths):.3f} ms"
                 )
+
+        # Recap at the very end so the verdict stays visible after long reports
+        click.secho("─" * 40)
+        recap = f"✅ Passed: {passed}/{len(all_paths)}"
+        if failed:
+            recap += f"   ❌ Failed: {len(failed)}/{len(all_paths)}"
+        click.secho(recap, fg="green" if not failed else "red", bold=True)
 
         click.secho()
 
