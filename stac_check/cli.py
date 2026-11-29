@@ -9,6 +9,7 @@ from stac_validator.utilities import is_valid_url
 
 from stac_check.api_lint import ApiLinter
 from stac_check.display_messages import (
+    _display_disclaimer,
     cli_message,
     collections_message,
     intro_message,
@@ -373,6 +374,7 @@ def main(
                 )
             else:
                 cli_message(linter)
+                _display_disclaimer()
 
         # Handle output (without duplicating the intro message)
         handle_output(output if recursive else None, generate_output)

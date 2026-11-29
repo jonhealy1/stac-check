@@ -468,13 +468,24 @@ def _display_validation_summary(
             click.secho(
                 f"\n⚠️  Best Practice Warnings ({len(warnings)} assets)", fg="yellow"
             )
-            if verbose or len(warnings) <= 12:
-                for path, msgs in warnings:
-                    click.secho(f"\n  {path}:", fg="yellow")
-                    for msg in msgs:
-                        click.secho(f"    • {msg}", fg="yellow")
-            else:
-                click.secho("  (Use --verbose to see details)", fg="yellow")
+            # Group identical messages so a warning shared by hundreds of
+            # assets prints once
+            practices_registry: Dict[str, List[str]] = {}
+            for path, msgs in warnings:
+                item_id = path.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+                for msg in msgs:
+                    practices_registry.setdefault(msg.strip(), []).append(item_id)
+            for practice_msg, ids in practices_registry.items():
+                click.secho(f"\n  {practice_msg}", fg="yellow")
+                click.secho(f"    Affected Items: {len(ids)}", fg="yellow")
+                if verbose:
+                    for item_id in ids:
+                        click.secho(f"      - {item_id}", fg="yellow")
+                else:
+                    examples = ", ".join(ids[:3])
+                    if len(ids) > 3:
+                        examples += f" ... (and {len(ids) - 3} more)"
+                    click.secho(f"    Examples: {examples}", fg="yellow")
 
         if geometry_registry:
             affected = len({p for paths in geometry_registry.values() for p in paths})
@@ -637,8 +648,15 @@ def _display_validation_results(
                             if bp_msgs:
                                 msg["best_practices"] = bp_msgs
 
-                        # Display using the provided message function
-                        cli_message_func(item_linter)
+                        # Passing assets get a compact block; failures get
+                        # the full detail (schemas, link counts, etc.)
+                        if msg.get("valid_stac", True):
+                            _display_validation_status(item_linter)
+                            _display_errors(item_linter)
+                            _display_best_practices(item_linter)
+                            _display_geometry_errors(item_linter)
+                        else:
+                            cli_message_func(item_linter)
                 else:
                     # No linter creation function provided, use fallback
                     _display_fallback_message(msg)
@@ -649,6 +667,9 @@ def _display_validation_results(
             click.secho("-------------------------")
         else:
             items_shown += 1
+
+    # Print the validation disclaimer once per report rather than per asset
+    _display_disclaimer()
 
     # Display summary at the end for better visibility with many items
     _display_validation_summary(
@@ -922,7 +943,6 @@ def cli_message(linter: Linter) -> None:
     _display_recursive_validation(linter)
     _display_asset_validation(linter)
     _display_additional_info(linter)
-    _display_disclaimer()
 
 
 def intro_message(linter: Linter) -> None:
