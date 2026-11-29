@@ -1,3 +1,4 @@
+import os
 import re
 from typing import Any, Callable, Dict, List, Optional
 
@@ -180,6 +181,19 @@ def _display_disclaimer() -> None:
     click.secho()
 
 
+_FINDING_HEADERS = ("STAC Best Practices:", "Geometry Validation [BETA]:")
+
+
+def _real_findings(messages: Optional[List[str]]) -> List[str]:
+    """Filter header and blank lines out of a best-practices or
+    geometry-errors list so only actual findings remain."""
+    return [
+        m
+        for m in (messages or [])
+        if m and m.strip() and m.strip() not in _FINDING_HEADERS
+    ]
+
+
 def _result_id(path: str) -> str:
     """Extract a short display id from a result path — the ``#item`` fragment
     or the last URL segment, with any query string stripped."""
@@ -191,11 +205,16 @@ def _display_path(path: str, base: str = "") -> str:
     (``collections/foo/items/bar``), falling back to a short id.
     The ``#item-id`` convention used internally for items fetched from a
     collection's items listing is rendered as ``/item-id`` — the real
-    resolvable URL on a STAC API."""
+    resolvable URL on a STAC API. For local walks the base is a file, so
+    children resolve relative to its parent directory."""
     if base and path == base:
         return "/"
     if base and path.startswith(base + "/"):
         return path.removeprefix(base + "/").replace("#", "/")
+    if base and not base.startswith(("http://", "https://")):
+        dir_base = os.path.dirname(base)
+        if dir_base and path.startswith(dir_base + "/"):
+            return path.removeprefix(dir_base + "/").replace("#", "/")
     return _result_id(path)
 
 
@@ -499,17 +518,14 @@ def _display_validation_summary(
                 f"\n⚠️  Best Practice Warnings ({len(warnings)} assets)", fg="yellow"
             )
             # Group messages that differ only by embedded asset ids so a
-            # warning shared by hundreds of assets prints once; the first
-            # seen message is displayed as the group heading
-            practices_registry: Dict[str, tuple] = {}
+            # warning shared by hundreds of assets prints once
+            practices_registry: Dict[str, List[str]] = {}
             for path, msgs in warnings:
                 item_id = _display_path(path, base)
                 for msg in msgs:
                     key = _normalize_warning_msg(msg.strip())
-                    if key not in practices_registry:
-                        practices_registry[key] = (msg.strip(), [])
-                    practices_registry[key][1].append(item_id)
-            for practice_msg, ids in practices_registry.values():
+                    practices_registry.setdefault(key, []).append(item_id)
+            for practice_msg, ids in practices_registry.items():
                 click.secho(f"\n  {practice_msg}", fg="yellow")
                 click.secho(f"    Affected Items: {len(ids)}", fg="yellow")
                 if verbose:
@@ -649,8 +665,12 @@ def _display_validation_results(
 
     for count, msg in enumerate(results) if verbose else ():
         # In fast mode with many items, show only first 5 then silence
-        if not show_all_items and items_shown >= max_items_to_show:
-            if items_shown == max_items_to_show:
+        if not show_all_items:
+            if items_shown < max_items_to_show:
+                _display_compact_result_line(
+                    count + 1, msg.get("path", f"(unknown-{count + 1})"), msg, base
+                )
+            elif items_shown == max_items_to_show:
                 click.secho(
                     "... silencing output for remaining items (validating at maximum speed) ...",
                     dim=True,
@@ -813,8 +833,8 @@ def _display_compact_result_line(
             err = err[:117] + "..."
         click.secho(f"❌ {count}. {shown} — {err}", fg="red")
         return
-    n_warn = len(msg.get("best_practices") or []) + len(
-        msg.get("geometry_errors") or []
+    n_warn = len(_real_findings(msg.get("best_practices"))) + len(
+        _real_findings(msg.get("geometry_errors"))
     )
     warn = f" ({n_warn} warning{'s' if n_warn != 1 else ''})" if n_warn else ""
     click.secho(f"✅ {count}. {shown}{warn}", fg="green")
@@ -874,14 +894,13 @@ def _display_fallback_message(
         msg["best_practices"] = bp
 
     # Display geometry errors
-    geo = msg.get("geometry_errors", [])
-    if geo and len(geo) > 0:
+    geo = _real_findings(msg.get("geometry_errors"))
+    if geo:
         click.secho()
         click.secho("\n Geometry Validation Errors [BETA]: ", bg="magenta", fg="black")
         click.secho()
-        for error in geo:
-            if error:  # Skip empty strings
-                click.secho(error, fg="black")
+        for geo_msg in geo:
+            click.secho(geo_msg, fg="black")
 
 
 def collections_message(

@@ -138,7 +138,7 @@ def test_geometry_coordinates_order():
     best_practices = linter.create_best_practices_dict()
 
     # For heuristic-based detection
-    linter = Linter(heuristic_incorrect_item)
+    linter = Linter(heuristic_incorrect_item, geometry=True)
     best_practices = linter.create_best_practices_dict()
     assert "geometry_coordinates_order" in best_practices
     assert (
@@ -146,7 +146,7 @@ def test_geometry_coordinates_order():
     )
 
     # For definite errors detection
-    linter = Linter(clearly_incorrect_item)
+    linter = Linter(clearly_incorrect_item, geometry=True)
     best_practices = linter.create_best_practices_dict()
     assert "geometry_coordinates_definite_errors" in best_practices
     assert (
@@ -214,7 +214,7 @@ def test_bbox_antimeridian():
     }
 
     # Test with the incorrect item (belting the globe)
-    linter = Linter(incorrect_item)
+    linter = Linter(incorrect_item, geometry=True)
     # The check should return False for the incorrectly formatted bbox
     assert linter.check_bbox_antimeridian() == False
 

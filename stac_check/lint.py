@@ -304,7 +304,11 @@ class Linter:
             self.validate_all = self.recursive_validation(self.item)
         self.config = self.parse_config(self.config_file)
         if self.geometry:
-            self.config.setdefault("geometry_validation", {})["enabled"] = True
+            gv = self.config.get("geometry_validation")
+            if not isinstance(gv, dict):
+                gv = {}
+                self.config["geometry_validation"] = gv
+            gv["enabled"] = True
 
         from .utilities import determine_asset_type
 
@@ -391,7 +395,15 @@ class Linter:
         if config_file:
             with open(config_file) as f:
                 config = yaml.load(f, Loader=yaml.FullLoader)
-            default_config.update(config)
+            # Merge one level deep so a partial section (e.g. only
+            # geometry_validation.enabled) doesn't drop the other keys
+            for key, value in config.items():
+                if isinstance(value, dict) and isinstance(
+                    default_config.get(key), dict
+                ):
+                    default_config[key].update(value)
+                else:
+                    default_config[key] = value
 
         return default_config
 
@@ -1508,12 +1520,16 @@ class Linter:
             return True
 
         bbox = self.data.get("bbox")
+        if not isinstance(bbox, (list, tuple)):
+            return True
 
         # Extract the 2D part of the bbox (ignoring elevation if present)
         if len(bbox) == 4:  # 2D bbox [west, south, east, north]
             west, _, east, _ = bbox
         elif len(bbox) == 6:  # 3D bbox [west, south, min_elev, east, north, max_elev]
             west, _, _, east, _, _ = bbox
+        else:
+            return True
 
         # Check if the bbox appears to cross the antimeridian
         # This is the case when west > east in a valid bbox that crosses the antimeridian
@@ -1597,8 +1613,12 @@ class Linter:
             msg_1 = "All items should have a geometry field. STAC is not meant for non-spatial data"
             best_practices_dict["null_geometry"] = [msg_1]
 
+        # Geometry coordinate checks are opt-in (geometry_validation.enabled
+        # or the --geometry flag); skip evaluating them entirely when off
+        gv_enabled = geometry_validation_config.get("enabled", True)
+
         # best practices - check if bbox matches geometry
-        bbox_check_result = self.check_bbox_matches_geometry()
+        bbox_check_result = self.check_bbox_matches_geometry() if gv_enabled else True
         bbox_mismatch = False
 
         if isinstance(bbox_check_result, tuple):
@@ -1696,14 +1716,18 @@ class Linter:
 
         # best practices - ensure that geometry coordinates are in the correct order
         if (
-            not self.check_geometry_coordinates_order()
-            and geometry_validation_config["geometry_coordinates_order"] == True
+            gv_enabled
+            and not self.check_geometry_coordinates_order()
+            and geometry_validation_config.get("geometry_coordinates_order", True)
+            == True
         ):
             msg_1 = "Geometry coordinates may be in the wrong order (required order: longitude, latitude)"
             best_practices_dict["geometry_coordinates_order"] = [msg_1]
 
         # best practices - check if geometry coordinates contain definite errors
-        definite_errors_result = self.check_geometry_coordinates_definite_errors()
+        definite_errors_result = (
+            self.check_geometry_coordinates_definite_errors() if gv_enabled else True
+        )
 
         # Check if we have a separate config entry for definite errors, otherwise use the same as order check
         config_key = "geometry_coordinates_definite_errors"
@@ -1713,7 +1737,7 @@ class Linter:
         if (
             isinstance(definite_errors_result, tuple)
             and not definite_errors_result[0]
-            and geometry_validation_config[config_key]
+            and geometry_validation_config.get(config_key, True)
         ):
             # We have definite errors with invalid coordinates
             _, invalid_coords = definite_errors_result
@@ -1732,14 +1756,18 @@ class Linter:
                 )
 
             best_practices_dict["geometry_coordinates_definite_errors"] = messages
-        elif definite_errors_result is False and geometry_validation_config[config_key]:
+        elif definite_errors_result is False and geometry_validation_config.get(
+            config_key, True
+        ):
             # Simple case (backward compatibility)
             msg_1 = "Geometry coordinates contain invalid values that violate the GeoJSON specification (latitude must be between -90 and 90, longitude between -180 and 180)"
             best_practices_dict["geometry_coordinates_definite_errors"] = [msg_1]
 
         # Check if a bbox that crosses the antimeridian is correctly formatted
-        if not self.check_bbox_antimeridian() and geometry_validation_config.get(
-            "check_bbox_antimeridian", True
+        if (
+            gv_enabled
+            and not self.check_bbox_antimeridian()
+            and geometry_validation_config.get("check_bbox_antimeridian", True)
         ):
             # Get the bbox values to include in the error message
             bbox = self.data.get("bbox", [])
