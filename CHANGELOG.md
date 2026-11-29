@@ -6,6 +6,11 @@ The format is (loosely) based on [Keep a Changelog](http://keepachangelog.com/) 
 
 ## Unreleased
 
+### Changed
+
+- Slimmer output on large multi-asset runs: the validation disclaimer prints once per report instead of per asset, identical best-practice warnings are grouped by message with affected-item counts (verbose still lists every asset), and on `--verbose` walks over 20 assets each object collapses to a single line (`✅ id (N warnings)` / `❌ id — error`) — a 61-asset API walk dropped from ~1600 to ~230 lines
+- Validation summaries now repeat the passed/failed verdict at the very end of the report, after warnings and asset listings, so the result stays visible without scrolling
+
 ## [v2.1.0] - 2026-11-28
 
 ### Changed
