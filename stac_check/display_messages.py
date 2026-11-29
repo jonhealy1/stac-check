@@ -180,6 +180,12 @@ def _display_disclaimer() -> None:
     click.secho()
 
 
+def _result_id(path: str) -> str:
+    """Extract a short display id from a result path — the ``#item`` fragment
+    or the last URL segment, with any query string stripped."""
+    return path.rsplit("#", 1)[-1].rsplit("/", 1)[-1].split("?", 1)[0]
+
+
 def _display_fast_validation_summary(
     results: List[Dict[str, Any]],
     total_time: float = 0.0,
@@ -209,7 +215,7 @@ def _display_fast_validation_summary(
                 error_registry[error_msg] = []
             # Extract item ID from path
             path = result.get("path", "unknown")
-            item_id = path.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+            item_id = _result_id(path)
             error_registry[error_msg].append(item_id)
 
         # Collect best practices issues (filter out empty/base messages)
@@ -286,7 +292,7 @@ def _display_fast_validation_summary(
         practices_registry: Dict[str, List[str]] = {}
         for path, messages in best_practices_issues:
             # Extract item ID from path
-            item_id = path.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+            item_id = _result_id(path)
             for msg in messages:
                 # Normalize messages that contain item IDs to group them together
                 # e.g., "Item name 'S2B_1CCV_20200317_0_L2A' should only contain..."
@@ -323,7 +329,7 @@ def _display_fast_validation_summary(
 
         geometry_registry: Dict[str, List[str]] = {}
         for path, messages in geometry_issues:
-            item_id = path.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+            item_id = _result_id(path)
             for msg in messages:
                 normalized_msg = re.sub(r"(?<![a-zA-Z])'[^']+'", "'<id>'", msg.strip())
                 if normalized_msg not in geometry_registry:
@@ -386,7 +392,7 @@ def _display_validation_summary(
             if error_msg not in error_registry:
                 error_registry[error_msg] = []
             # Extract item ID from path
-            item_id = path.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+            item_id = _result_id(path)
             error_registry[error_msg].append(item_id)
 
         # Check for best practice warnings in the result
@@ -472,7 +478,7 @@ def _display_validation_summary(
             # assets prints once
             practices_registry: Dict[str, List[str]] = {}
             for path, msgs in warnings:
-                item_id = path.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+                item_id = _result_id(path)
                 for msg in msgs:
                     practices_registry.setdefault(msg.strip(), []).append(item_id)
             for practice_msg, ids in practices_registry.items():
@@ -526,9 +532,13 @@ def _display_validation_summary(
             )
 
         click.secho(f"\n🔍 All {len(all_paths)} Assets Checked{breakdown}")
-        if verbose or len(all_paths) <= 12:
+        if len(all_paths) <= 12:
             for path in all_paths:
                 click.secho(f"  - {path}")
+        elif verbose:
+            # verbose mode already listed each asset above — don't repeat
+            # thousands of paths in the summary
+            click.secho("  (Listed above)", fg="yellow")
         else:
             click.secho("  (Use --verbose to see all assets)", fg="yellow")
 
@@ -601,6 +611,8 @@ def _display_validation_results(
     show_all_items = not (fast and len(results) > 20)
     items_shown = 0
     max_items_to_show = 5
+    # Compact lines show paths relative to the walk root (first result)
+    base = results[0].get("path", "") if results else ""
 
     for count, msg in enumerate(results) if verbose else ():
         # In fast mode with many items, show only first 5 then silence
@@ -632,7 +644,7 @@ def _display_validation_results(
                     # If create_linter_func returns None (for recursive validation), use fallback
                     if item_linter is None:
                         if compact_line:
-                            _display_compact_result_line(count + 1, path, msg)
+                            _display_compact_result_line(count + 1, path, msg, base)
                         else:
                             _display_fallback_message(msg)
                     else:
@@ -660,7 +672,7 @@ def _display_validation_results(
                         # compact block for passes, full detail for
                         # failures.
                         if compact_line:
-                            _display_compact_result_line(count + 1, path, msg)
+                            _display_compact_result_line(count + 1, path, msg, base)
                         elif msg.get("valid_stac", True):
                             _display_validation_status(item_linter)
                             _display_errors(item_linter)
@@ -674,7 +686,7 @@ def _display_validation_results(
             except Exception as e:
                 # Fall back to basic display if creating the Linter fails
                 if compact_line:
-                    _display_compact_result_line(count + 1, path, msg)
+                    _display_compact_result_line(count + 1, path, msg, base)
                 else:
                     _display_fallback_message(msg, e)
 
@@ -750,20 +762,28 @@ def item_collection_message(
     )
 
 
-def _display_compact_result_line(count: int, path: str, msg: Dict[str, Any]) -> None:
-    """Print a one-line result for large verbose walks."""
-    item_id = path.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+def _display_compact_result_line(
+    count: int, path: str, msg: Dict[str, Any], base: str = ""
+) -> None:
+    """Print a one-line result for large verbose walks, with the path
+    shown relative to the walk root for context."""
+    if base and path.startswith(base + "/"):
+        shown = path.removeprefix(base + "/")
+    else:
+        shown = _result_id(path)
+    if len(shown) > 110:
+        shown = shown[:50] + "…" + shown[-59:]
     if not msg.get("valid_stac", True):
         err = msg.get("error_message") or ""
         if len(err) > 120:
             err = err[:117] + "..."
-        click.secho(f"❌ {count}. {item_id} — {err}", fg="red")
+        click.secho(f"❌ {count}. {shown} — {err}", fg="red")
         return
     n_warn = len(msg.get("best_practices") or []) + len(
         msg.get("geometry_errors") or []
     )
     warn = f" ({n_warn} warning{'s' if n_warn != 1 else ''})" if n_warn else ""
-    click.secho(f"✅ {count}. {item_id}{warn}", fg="green")
+    click.secho(f"✅ {count}. {shown}{warn}", fg="green")
 
 
 def _display_fallback_message(
