@@ -186,10 +186,37 @@ def _result_id(path: str) -> str:
     return path.rsplit("#", 1)[-1].rsplit("/", 1)[-1].split("?", 1)[0]
 
 
+def _display_path(path: str, base: str = "") -> str:
+    """Display a result path relative to the walk root when possible
+    (``collections/foo/items/bar``), falling back to a short id.
+    The ``#item-id`` convention used internally for items fetched from a
+    collection's items listing is rendered as ``/item-id`` — the real
+    resolvable URL on a STAC API."""
+    if base and path == base:
+        return "/"
+    if base and path.startswith(base + "/"):
+        return path.removeprefix(base + "/").replace("#", "/")
+    return _result_id(path)
+
+
+def _results_base(results: List[Dict[str, Any]]) -> str:
+    """The walk root: the first result's path."""
+    return results[0].get("path", "") if results else ""
+
+
+def _normalize_warning_msg(msg: str) -> str:
+    """Group key for a warning message: replace single-quoted tokens that
+    look like asset ids (they contain a digit, ``.``, ``_`` or ``-``) so
+    per-item messages like "Item name 'X-2021.01' should ..." collapse
+    into one group. Quoted field names like ``'title'`` stay intact."""
+    return re.sub(r"'[^']*[0-9._-][^']*'", "'<id>'", msg)
+
+
 def _display_fast_validation_summary(
     results: List[Dict[str, Any]],
     total_time: float = 0.0,
     schemas: Optional[List[str]] = None,
+    base: str = "",
 ) -> None:
     """Display a compact validation summary for fast mode with large datasets.
 
@@ -197,6 +224,7 @@ def _display_fast_validation_summary(
         results: List of validation result dictionaries
         total_time: Total validation time in milliseconds
         schemas: List of schemas that were checked
+        base: Walk root path for displaying root-relative asset paths
     """
     passed = 0
     failed = []
@@ -215,7 +243,7 @@ def _display_fast_validation_summary(
                 error_registry[error_msg] = []
             # Extract item ID from path
             path = result.get("path", "unknown")
-            item_id = _result_id(path)
+            item_id = _display_path(path, base)
             error_registry[error_msg].append(item_id)
 
         # Collect best practices issues (filter out empty/base messages)
@@ -292,18 +320,11 @@ def _display_fast_validation_summary(
         practices_registry: Dict[str, List[str]] = {}
         for path, messages in best_practices_issues:
             # Extract item ID from path
-            item_id = _result_id(path)
+            item_id = _display_path(path, base)
             for msg in messages:
-                # Normalize messages that contain item IDs to group them together
-                # e.g., "Item name 'S2B_1CCV_20200317_0_L2A' should only contain..."
-                # becomes "Item name should only contain Searchable identifiers"
-                normalized_msg = msg
-                # Replace specific item/file names in single quotes with generic placeholder
-                # Handles patterns like: "Item name 'xyz' should...", "Item file names should match their ids: 'xyz' not equal to 'abc'"
-                # Use negative lookbehind to avoid matching apostrophes in contractions (e.g., "item's")
-                normalized_msg = re.sub(
-                    r"(?<![a-zA-Z])'[^']+'", "'<id>'", normalized_msg
-                )
+                # Normalize messages that contain item IDs to group them
+                # together (id-like quoted tokens become '<id>')
+                normalized_msg = _normalize_warning_msg(msg)
 
                 if normalized_msg not in practices_registry:
                     practices_registry[normalized_msg] = []
@@ -329,9 +350,9 @@ def _display_fast_validation_summary(
 
         geometry_registry: Dict[str, List[str]] = {}
         for path, messages in geometry_issues:
-            item_id = _result_id(path)
+            item_id = _display_path(path, base)
             for msg in messages:
-                normalized_msg = re.sub(r"(?<![a-zA-Z])'[^']+'", "'<id>'", msg.strip())
+                normalized_msg = _normalize_warning_msg(msg.strip())
                 if normalized_msg not in geometry_registry:
                     geometry_registry[normalized_msg] = []
                 geometry_registry[normalized_msg].append(item_id)
@@ -361,6 +382,7 @@ def _display_validation_summary(
     verbose: bool = False,
     fast: bool = False,
     total_time: float = 0.0,
+    base: str = "",
 ) -> None:
     """Display a summary of validation results, including warnings and best practice issues.
 
@@ -369,6 +391,7 @@ def _display_validation_summary(
         verbose: Whether to show detailed output
         fast: Whether fast mode is enabled (for compact output and timing display)
         total_time: Total validation time in milliseconds (for fast mode)
+        base: Walk root path for displaying root-relative asset paths
     """
 
     passed = 0
@@ -392,7 +415,7 @@ def _display_validation_summary(
             if error_msg not in error_registry:
                 error_registry[error_msg] = []
             # Extract item ID from path
-            item_id = _result_id(path)
+            item_id = _display_path(path, base)
             error_registry[error_msg].append(item_id)
 
         # Check for best practice warnings in the result
@@ -429,8 +452,9 @@ def _display_validation_summary(
         for m in geometry_msgs:
             if m not in geometry_registry:
                 geometry_registry[m] = []
-            if path not in geometry_registry[m]:
-                geometry_registry[m].append(path)
+            shown_path = _display_path(path, base)
+            if shown_path not in geometry_registry[m]:
+                geometry_registry[m].append(shown_path)
 
     # Use fast validation summary for fast mode
     if fast:
@@ -440,7 +464,7 @@ def _display_validation_summary(
             if result.get("schema"):
                 all_schemas.update(result.get("schema", []))
         schemas_list = sorted(list(all_schemas)) if all_schemas else None
-        _display_fast_validation_summary(results, total_time, schemas_list)
+        _display_fast_validation_summary(results, total_time, schemas_list, base=base)
     else:
         # Standard output for non-fast mode or small datasets
         click.secho("\n Validation Summary", bold=True, bg="black", fg="white")
@@ -452,7 +476,7 @@ def _display_validation_summary(
             if verbose:
                 click.secho("\nFailed Assets:", fg="red")
                 for path, error_msg in failed:
-                    click.secho(f"  - {path}", fg="red")
+                    click.secho(f"  - {_display_path(path, base)}", fg="red")
                     if error_msg:
                         click.secho(f"      {error_msg}", fg="red")
             else:
@@ -474,14 +498,18 @@ def _display_validation_summary(
             click.secho(
                 f"\n⚠️  Best Practice Warnings ({len(warnings)} assets)", fg="yellow"
             )
-            # Group identical messages so a warning shared by hundreds of
-            # assets prints once
-            practices_registry: Dict[str, List[str]] = {}
+            # Group messages that differ only by embedded asset ids so a
+            # warning shared by hundreds of assets prints once; the first
+            # seen message is displayed as the group heading
+            practices_registry: Dict[str, tuple] = {}
             for path, msgs in warnings:
-                item_id = _result_id(path)
+                item_id = _display_path(path, base)
                 for msg in msgs:
-                    practices_registry.setdefault(msg.strip(), []).append(item_id)
-            for practice_msg, ids in practices_registry.items():
+                    key = _normalize_warning_msg(msg.strip())
+                    if key not in practices_registry:
+                        practices_registry[key] = (msg.strip(), [])
+                    practices_registry[key][1].append(item_id)
+            for practice_msg, ids in practices_registry.values():
                 click.secho(f"\n  {practice_msg}", fg="yellow")
                 click.secho(f"    Affected Items: {len(ids)}", fg="yellow")
                 if verbose:
@@ -534,7 +562,7 @@ def _display_validation_summary(
         click.secho(f"\n🔍 All {len(all_paths)} Assets Checked{breakdown}")
         if len(all_paths) <= 12:
             for path in all_paths:
-                click.secho(f"  - {path}")
+                click.secho(f"  - {_display_path(path, base)}")
         elif verbose:
             # verbose mode already listed each asset above — don't repeat
             # thousands of paths in the summary
@@ -570,6 +598,7 @@ def _display_validation_results(
     verbose: bool = False,
     fast: bool = False,
     total_time: float = 0.0,
+    base: str = "",
 ) -> None:
     """Shared helper function to display validation results consistently.
 
@@ -588,6 +617,8 @@ def _display_validation_results(
         verbose: Whether to show per-asset detail blocks
         fast: Whether fast mode is enabled (affects summary formatting)
         total_time: Total validation time in milliseconds (for fast mode)
+        base: Walk root path; when set it is printed in the header and
+            asset paths display relative to it
 
     Returns:
         None
@@ -602,6 +633,9 @@ def _display_validation_results(
     if metadata:
         for key, value in metadata.items():
             click.secho(f"{key} = {value}")
+    if base:
+        # Asset paths below are shown relative to this root
+        click.secho(f"Root = {base}")
 
     click.secho("-------------------------")
 
@@ -611,8 +645,7 @@ def _display_validation_results(
     show_all_items = not (fast and len(results) > 20)
     items_shown = 0
     max_items_to_show = 5
-    # Compact lines show paths relative to the walk root (first result)
-    base = results[0].get("path", "") if results else ""
+    # Compact lines show paths relative to the walk root when provided
 
     for count, msg in enumerate(results) if verbose else ():
         # In fast mode with many items, show only first 5 then silence
@@ -700,7 +733,7 @@ def _display_validation_results(
 
     # Display summary at the end for better visibility with many items
     _display_validation_summary(
-        results, verbose=verbose, fast=fast, total_time=total_time
+        results, verbose=verbose, fast=fast, total_time=total_time, base=base
     )
 
 
@@ -771,10 +804,7 @@ def _display_compact_result_line(
 ) -> None:
     """Print a one-line result for large verbose walks, with the path
     shown relative to the walk root for context."""
-    if base and path.startswith(base + "/"):
-        shown = path.removeprefix(base + "/")
-    else:
-        shown = _result_id(path)
+    shown = _display_path(path, base)
     if len(shown) > 110:
         shown = shown[:50] + "…" + shown[-59:]
     if not msg.get("valid_stac", True):
@@ -971,6 +1001,7 @@ def recursive_message(
         verbose=verbose,
         fast=linter.fast,
         total_time=getattr(linter, "fast_total_time", 0.0),
+        base=_results_base(linter.validate_all),
     )
 
     truncations = getattr(linter, "truncated_lists", [])
