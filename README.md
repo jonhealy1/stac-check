@@ -44,6 +44,7 @@ The intent of this project is to provide a validation tool that also follows the
   - [Using HTTP Headers](#using-http-headers)
   - [Fast Validation](#fast-validation)
   - [STAC API Validation](#stac-api-validation)
+  - [Rate-Limited APIs](#rate-limited-apis)
 - [Development](#development)
   - [Building Documentation](#building-documentation)
 - [Sponsors and Supporters](#sponsors-and-supporters)
@@ -97,6 +98,13 @@ Options:
   --version                Show the version and exit.
   -l, --links              Validate links for format and response.
   -a, --assets             Validate assets for format and response.
+  --items-limit INTEGER    Items per page to request on remote API items
+                           endpoints during --recursive (0 = auto-negotiate
+                           starting at 10000; negative = leave URLs
+                           unchanged).  [default: 100]
+  --rps FLOAT              Maximum remote requests per second during
+                           --recursive. Use to stay under API rate limits
+                           (e.g. 429 responses).
   -m, --max-depth INTEGER  Maximum depth to traverse when recursing. Omit this
                            argument to get full recursion.
   -r, --recursive          Recursively validate all related stac objects.
@@ -562,6 +570,23 @@ Schemas validated:
 
 This object has 5 collections
 </pre>
+
+### Rate-Limited APIs
+
+Some STAC APIs enforce request rate limits and return `429 Too Many Requests` under sustained load. During `--recursive` walks stac-check retries throttled requests with backoff (honoring `Retry-After` headers), and you can additionally cap the request rate with `--rps` and request larger items pages with `--items-limit` to reduce the total request count.
+
+For example, the [Copernicus Data Space STAC API](https://stac.opensearch.dataspace.copernicus.eu/) allows a 10 requests/second burst but limits sustained traffic to 60 requests/minute unauthenticated (240/minute with a bearer token). Since recursive walks are sustained workloads, the per-minute quota is the binding constraint:
+
+```bash
+# Unauthenticated — stay under the 60 req/min sustained quota
+stac-check https://stac.opensearch.dataspace.copernicus.eu/ --recursive --rps 1
+
+# With a token (240 req/min) — pass it via --header and raise the rate
+stac-check https://stac.opensearch.dataspace.copernicus.eu/ --recursive --rps 4 \
+  --header Authorization "Bearer <token>"
+```
+
+A full `--recursive --max-depth 2` walk of the CDSE catalog makes ~300 requests (root + collections index + ~300 collection documents), completing in roughly 5 minutes at `--rps 1`. `--items-limit` controls the page size requested on items endpoints (default 100 — 10x more items per request than the typical API default of 10); use `--items-limit 0` to auto-negotiate the largest page size the API accepts.
 
 ## Development
 
