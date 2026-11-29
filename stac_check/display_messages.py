@@ -616,8 +616,13 @@ def _display_validation_results(
         if show_all_items:
             # Get the path or use a fallback
             path = msg.get("path", f"(unknown-{count + 1})")
-            click.secho(f"\n Asset {count + 1}: {path}", bg="white", fg="black")
-            click.secho()
+            # On large walks every asset gets a single line — failures
+            # included, since the summary's Failed Assets section carries
+            # path + error. Small runs keep the per-asset blocks.
+            compact_line = len(results) > 20
+            if not compact_line:
+                click.secho(f"\n Asset {count + 1}: {path}", bg="white", fg="black")
+                click.secho()
 
             try:
                 # Try to create a Linter instance using the provided function
@@ -626,7 +631,10 @@ def _display_validation_results(
 
                     # If create_linter_func returns None (for recursive validation), use fallback
                     if item_linter is None:
-                        _display_fallback_message(msg)
+                        if compact_line:
+                            _display_compact_result_line(count + 1, path, msg)
+                        else:
+                            _display_fallback_message(msg)
                     else:
                         # Set validation status and error info for invalid items
                         if not msg.get("valid_stac", True):
@@ -648,9 +656,12 @@ def _display_validation_results(
                             if bp_msgs:
                                 msg["best_practices"] = bp_msgs
 
-                        # Passing assets get a compact block; failures get
-                        # the full detail (schemas, link counts, etc.)
-                        if msg.get("valid_stac", True):
+                        # Large walks: one line per asset. Small runs:
+                        # compact block for passes, full detail for
+                        # failures.
+                        if compact_line:
+                            _display_compact_result_line(count + 1, path, msg)
+                        elif msg.get("valid_stac", True):
                             _display_validation_status(item_linter)
                             _display_errors(item_linter)
                             _display_best_practices(item_linter)
@@ -662,9 +673,13 @@ def _display_validation_results(
                     _display_fallback_message(msg)
             except Exception as e:
                 # Fall back to basic display if creating the Linter fails
-                _display_fallback_message(msg, e)
+                if compact_line:
+                    _display_compact_result_line(count + 1, path, msg)
+                else:
+                    _display_fallback_message(msg, e)
 
-            click.secho("-------------------------")
+            if not compact_line:
+                click.secho("-------------------------")
         else:
             items_shown += 1
 
@@ -733,6 +748,22 @@ def item_collection_message(
         fast=linter.fast,
         total_time=linter.total_time,
     )
+
+
+def _display_compact_result_line(count: int, path: str, msg: Dict[str, Any]) -> None:
+    """Print a one-line result for large verbose walks."""
+    item_id = path.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+    if not msg.get("valid_stac", True):
+        err = msg.get("error_message") or ""
+        if len(err) > 120:
+            err = err[:117] + "..."
+        click.secho(f"❌ {count}. {item_id} — {err}", fg="red")
+        return
+    n_warn = len(msg.get("best_practices") or []) + len(
+        msg.get("geometry_errors") or []
+    )
+    warn = f" ({n_warn} warning{'s' if n_warn != 1 else ''})" if n_warn else ""
+    click.secho(f"✅ {count}. {item_id}{warn}", fg="green")
 
 
 def _display_fallback_message(
