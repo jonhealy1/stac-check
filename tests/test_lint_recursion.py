@@ -425,10 +425,11 @@ def test_validate_collection_fast_forwards_headers():
 
 
 def test_linter_recursive_lints_each_object():
-    """--recursive attaches best practices and geometry errors to each
-    result without re-validating, unless --fast skips them."""
+    """--recursive attaches best practices to each result without
+    re-validating; geometry errors are attached when --geometry is passed,
+    and --fast skips both."""
     file = "sample_files/1.0.0/catalog-with-bad-item.json"
-    linter = Linter(file, recursive=True)
+    linter = Linter(file, recursive=True, geometry=True)
     assert len(linter.validate_all) == 3
     bad = next(m for m in linter.validate_all if not m["valid_stac"])
     assert any("datetime" in msg for msg in bad["best_practices"])

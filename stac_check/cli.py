@@ -156,6 +156,11 @@ def is_item_collection(file: str, headers: dict = None) -> bool:
     is_flag=True,
     help="Skip linting and geometry checks for maximum validation speed. Also applies to --recursive.",
 )
+@click.option(
+    "--geometry",
+    is_flag=True,
+    help="Enable geometry coordinate validation (coordinate order, bbox/geometry match, antimeridian formatting). Off by default.",
+)
 @click.command()
 @click.argument("file")
 @click.version_option(version=importlib.metadata.distribution("stac-check").version)
@@ -177,6 +182,7 @@ def main(
     verbose: bool,
     output: Optional[str],
     fast: bool,
+    geometry: bool,
 ) -> None:
     """Main entry point for the stac-check CLI.
 
@@ -198,6 +204,7 @@ def main(
         verbose: Show verbose output
         output: Save output to file (only with --collections, --item-collection, --catalogs, or --recursive)
         fast: Skip linting and geometry checks for maximum validation speed
+        geometry: Enable geometry coordinate validation checks (off by default)
     """
     # Check if output is used without a multi-asset mode
     if output and not any([collections, item_collection, catalogs, recursive]):
@@ -240,6 +247,7 @@ def main(
             headers=dict(header),
             verbose=verbose,
             fast=fast,
+            geometry=geometry,
         )
         try:
             results = api_linter.lint_all()
@@ -252,6 +260,7 @@ def main(
                 pydantic=pydantic,
                 verbose=verbose,
                 fast=fast,
+                geometry=geometry,
             )
         except (OSError, ValueError, requests.exceptions.RequestException) as e:
             click.secho(f"Error: {e}", fg="red", err=True)
@@ -325,6 +334,7 @@ def main(
                 pydantic=pydantic,
                 verbose=verbose,
                 fast=fast,
+                geometry=geometry,
             )
         except FileNotFoundError:
             click.secho(f"Error: file not found: {file}", fg="red", err=True)

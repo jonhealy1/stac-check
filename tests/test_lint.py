@@ -205,10 +205,11 @@ def test_linter_fast_skips_geometry_errors():
     assert linter.geometry_errors_msg == []
 
 
-def test_linter_geometry_errors_by_default():
-    """Geometry validation errors surface by default (without --fast)."""
+def test_linter_geometry_opt_in():
+    """Geometry validation is opt-in via geometry=True or config."""
     file = "sample_files/1.0.0/invalid-antimeridian-bbox.json"
-    linter = Linter(file)
+    assert Linter(file).geometry_errors_msg == []
+    linter = Linter(file, geometry=True)
     assert linter.geometry_errors_msg[0] == "Geometry Validation [BETA]: "
     assert any("antimeridian" in msg for msg in linter.geometry_errors_msg)
 

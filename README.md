@@ -118,6 +118,9 @@ Options:
   -o, --output FILE        Save output to the specified file.
   --fast                   Skip linting and geometry checks for maximum validation
                            speed. Also applies to --recursive.
+  --geometry               Enable geometry coordinate validation (coordinate
+                           order, bbox/geometry match, antimeridian formatting).
+                           Off by default.
   --item-collection        Validate item collection response. Can be combined with
                            --pages. Defaults to one page.
   --collections            Validate collections endpoint response. Can be combined with
@@ -174,7 +177,8 @@ linting:
 
 geometry_validation:
   # Master switch to enable/disable all geometry validation checks
-  enabled: true
+  # (opt-in via this setting or the --geometry CLI flag)
+  enabled: false
   # check if geometry coordinates are potentially ordered incorrectly (longitude, latitude)
   geometry_coordinates_order: true
   # check if geometry coordinates contain definite errors (latitude > ±90°, longitude > ±180°)
@@ -200,7 +204,7 @@ stac-check sample_files/1.0.0/core-item.json
 
 ### Geometry Validation
 
-Geometry validation is a feature of stac-check that allows you to validate the geometry of your STAC items. This feature is enabled by default, but can be disabled by setting `geometry_validation.enabled` to `false` in your configuration file.
+Geometry validation is a feature of stac-check that allows you to validate the geometry of your STAC items. This feature is opt-in: enable it with the `--geometry` flag or by setting `geometry_validation.enabled` to `true` in your configuration file.
 
 The geometry validation feature checks for the following:
 

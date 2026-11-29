@@ -46,6 +46,7 @@ def validate_collection_fast(
     verbose: bool = False,
     lint_items: bool = False,
     headers: Optional[Dict] = None,
+    geometry: bool = False,
 ) -> tuple[List[Dict], float, List[str]]:
     """Validate a collection file using FastValidator.
 
@@ -58,6 +59,7 @@ def validate_collection_fast(
         verbose: Whether to show verbose output
         lint_items: Whether to run linting checks on each item
         headers: Optional HTTP headers forwarded to the linter instances
+        geometry: Whether to run geometry validation checks on each item
 
     Returns:
         Tuple of (results list, total_time in ms, schemas_checked list)
@@ -124,6 +126,7 @@ def validate_collection_fast(
                     verbose=verbose,
                     prevalidated=True,
                     headers=headers or {},
+                    geometry=geometry,
                 )
                 best_practices = item_linter.best_practices_msg
                 geometry_errors = item_linter.geometry_errors_msg
@@ -184,6 +187,7 @@ class ApiLinter:
         headers: Optional[Dict] = None,
         verbose: bool = False,
         fast: bool = False,
+        geometry: bool = False,
     ):
         self.source = source
         self.object_list_key = object_list_key
@@ -191,6 +195,7 @@ class ApiLinter:
         self.headers = headers or {}
         self.verbose = verbose
         self.fast = fast
+        self.geometry = geometry
         self.version = None
         self.validator_version = self._get_validator_version()
         self.start_time = time.time()
@@ -362,6 +367,7 @@ class ApiLinter:
                     self.verbose,
                     lint_items=not self.fast,
                     headers=self.headers,
+                    geometry=self.geometry,
                 )
 
                 # Store results and metadata
@@ -384,6 +390,7 @@ class ApiLinter:
                     obj,
                     verbose=self.verbose,
                     fast=self.fast,
+                    geometry=self.geometry,
                     headers=self.headers,
                 )
                 msg = dict(linter.message)

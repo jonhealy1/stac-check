@@ -746,7 +746,11 @@ def item_collection_message(
         if linter.fast:
             return None
         if msg.get("original_object"):
-            return Linter(msg.get("original_object"), prevalidated=True)
+            return Linter(
+                msg.get("original_object"),
+                prevalidated=True,
+                geometry=getattr(linter, "geometry", False),
+            )
         raise ValueError("No original object available")
 
     # Display the results using the shared helper
@@ -893,7 +897,11 @@ def collections_message(
         if linter.fast:
             return None
         if msg.get("original_object"):
-            return Linter(msg.get("original_object"), prevalidated=True)
+            return Linter(
+                msg.get("original_object"),
+                prevalidated=True,
+                geometry=getattr(linter, "geometry", False),
+            )
         raise ValueError("No original object available")
 
     # Display the results using the shared helper
@@ -947,6 +955,7 @@ def recursive_message(
             obj,
             config_file=linter.config_file,
             headers=linter.headers,
+            geometry=linter.geometry,
             prevalidated=True,
         )
 

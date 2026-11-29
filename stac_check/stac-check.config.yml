@@ -29,7 +29,8 @@ linting:
 # Geometry validation settings [BETA]
 geometry_validation:
   # Master switch to enable/disable all geometry validation checks
-  enabled: true
+  # (opt-in via this setting or the --geometry CLI flag)
+  enabled: false
   # check if geometry coordinates are potentially ordered incorrectly (longitude, latitude)
   geometry_coordinates_order: true
   # check if geometry coordinates contain definite errors (latitude > ±90°, longitude > ±180°)

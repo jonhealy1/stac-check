@@ -153,6 +153,7 @@ class Linter:
         pydantic (bool, optional): A boolean value indicating whether to use pydantic validation. Defaults to False.
         verbose (bool, optional): A boolean value indicating whether to enable verbose output. Defaults to False.
         fast (bool, optional): A boolean value indicating whether to skip linting and geometry checks for maximum validation speed. Defaults to False.
+        geometry (bool, optional): A boolean value indicating whether to run geometry coordinate validation checks (coordinate order, definite errors, bbox/geometry match, antimeridian). Defaults to False; also enabled by ``geometry_validation.enabled`` in the config file.
         prevalidated (bool, optional): A boolean value indicating that a dict input was already validated upstream (e.g. as part of a collection validated by FastValidator) so validation can be skipped. Defaults to False.
 
     Attributes:
@@ -270,6 +271,7 @@ class Linter:
     pydantic: bool = False
     verbose: bool = False
     fast: bool = False
+    geometry: bool = False
     prevalidated: bool = False
 
     def __post_init__(self):
@@ -301,6 +303,8 @@ class Linter:
             self.message = self.validate_file(self.item)
             self.validate_all = self.recursive_validation(self.item)
         self.config = self.parse_config(self.config_file)
+        if self.geometry:
+            self.config.setdefault("geometry_validation", {})["enabled"] = True
 
         from .utilities import determine_asset_type
 
@@ -886,6 +890,7 @@ class Linter:
                     obj,
                     config_file=self.config_file,
                     headers=self.headers,
+                    geometry=self.geometry,
                     prevalidated=True,
                 )
                 mapped["best_practices"] = lint.best_practices_msg

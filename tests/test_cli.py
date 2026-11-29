@@ -120,6 +120,7 @@ def test_cli_collections(runner):
             headers={},
             verbose=False,
             fast=False,
+            geometry=False,
         )
 
 
@@ -153,6 +154,7 @@ def test_cli_item_collection(runner):
             headers={},
             verbose=False,
             fast=False,
+            geometry=False,
         )
 
 
