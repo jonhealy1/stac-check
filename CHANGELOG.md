@@ -6,10 +6,13 @@ The format is (loosely) based on [Keep a Changelog](http://keepachangelog.com/) 
 
 ## Unreleased
 
+## [v2.2.0] - 2026-11-29
+
 ### Changed
 
 - Geometry validation checks (coordinate order, definite coordinate errors, bbox/geometry match, antimeridian formatting) are now opt-in via a new `--geometry` flag or `geometry_validation.enabled` in the config — they previously ran by default
-- Slimmer output on large multi-asset runs: the validation disclaimer prints once per report instead of per asset, identical best-practice warnings are grouped by message with affected-item counts (verbose still lists every asset), and on `--verbose` walks over 20 assets each object collapses to a single line (`✅ id (N warnings)` / `❌ id — error`) — a 61-asset API walk dropped from ~1600 to ~230 lines
+- Multi-asset reports now display asset paths relative to the walk root (`catalogs/AFIRM`, `collections/x/items/y`) with a `Root = <url>` header line and `/` for the root itself, replacing a mix of full URLs and bare ids — the internal `items#item-id` convention renders as the resolvable `items/item-id`. In verbose mode the "All N Assets Checked" section no longer re-lists every path
+- Slimmer output on large multi-asset runs: the validation disclaimer prints once per report instead of per asset, best-practice warnings are grouped by message with affected-item counts — including messages that differ only by an embedded asset id (verbose still lists every asset) — and on `--verbose` walks over 20 assets each object collapses to a single line (`✅ id (N warnings)` / `❌ id — error`) — a 61-asset API walk dropped from ~1600 to ~230 lines
 - Validation summaries now repeat the passed/failed verdict at the very end of the report, after warnings and asset listings, so the result stays visible without scrolling
 
 ## [v2.1.0] - 2026-11-28
@@ -437,7 +440,8 @@ The format is (loosely) based on [Keep a Changelog](http://keepachangelog.com/) 
 - Validation from stac-validator 2.3.0
 - Links and assets validation checks
 
-[Unreleased]: https://github.com/stac-utils/stac-check/compare/v2.1.0...main
+[Unreleased]: https://github.com/stac-utils/stac-check/compare/v2.2.0...main
+[v2.2.0]: https://github.com/stac-utils/stac-check/compare/v2.1.0...v2.2.0
 [v2.1.0]: https://github.com/stac-utils/stac-check/compare/v2.0.0...v2.1.0
 [v2.0.0]: https://github.com/stac-utils/stac-check/compare/v1.15.1...v2.0.0
 [v1.15.1]: https://github.com/stac-utils/stac-check/compare/v1.15.0...v1.15.1
